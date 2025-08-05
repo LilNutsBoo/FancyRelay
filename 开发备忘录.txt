@@ -1,0 +1,50 @@
+【how】
+open bash and：
+python main.py
+
+【Updating/ideas】
+1.规范用户输入来帮助本地模型更好的识别意图
+	= → scene_update
+	/ → query_info
+
+
+【work progress and flowchart TD】
+1.给本地模型设计prompt模板（直接给本地模型用的，不是让本地模型导出的prompt）
+2. 创建中继脚本
+	接受用户原始输入
+	把 Prompt 模板 + 用户输入 → 发送到本地模型（llamacpp 或 ollama）
+	解析返回 JSON
+	执行后续操作（数据库召回 / prompt 拼接 / 启动远端 LLM，只是启动并不发送）
+3. 接入外部信息源（数据库 / JSON / 向量检索）
+	例如：
+	用户提及 “陶笠安”
+	模型返回 intent 和实体
+	中继脚本 → 读取 npc.json["陶笠安"] 的信息补全上下文
+4.拼接完整prompt发给GPT/主模型
+	【角色设定】
+	- 陶笠安，当前任务：……
+	- 昨日行为记录缺失
+	【用户提问】
+	陶笠安昨天怎么没来？
+	【请生成合理解释】
+5.中继器的其他功能
+	✅ 自动补全背景	当前时间、地点、主角状态等自动填入
+	✅ 请求数据结构化写入	模型识别变动 → 构造 JSON PATCH
+	✅ 管理上下文缓存	把最近提及的实体塞回 prompt，避免遗漏
+	✅ 调度多模型协作	本地模型 → 数据中继 → GPT 生成（最终输出）
+
+目标系统组成（最小单位）
+	🧠 本地模型（OpenHermes）	负责结构化理解
+	🐍 Python脚本（Flask/Streamlit）	作为本地“调度器 / 逻辑控制器”
+	📁 数据库（JSON / SQLite / Vector）	储存结构化 NPC / 任务 / 事件 / 状态
+	🧱 Prompt模板管理器	提供不同任务的 prompt blueprint
+	🤖 主模型（GPT-4等）	执行最终生成逻辑（对话、行为、事件）
+	
+flowchart TD (relay_pipeline)
+local → vector db → context builder → prompt → relay → generation
+  A[用户输入自然语言] --> B[中继系统 main.py]
+  B --> C[调用本地模型 OpenHermes]
+  C --> D[输出结构化 JSON]
+  D --> E[缓存上下文/生成 prompt] (chat completion style)
+  E --> F[发送至主模型 GPT / GPT-4]
+  F --> G[生成最终输出]
